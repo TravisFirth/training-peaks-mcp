@@ -8,6 +8,7 @@ from fastmcp import FastMCP
 
 from training_peaks_mcp.auth import AuthError, get_cookie, login, save_credentials
 from training_peaks_mcp.client import TPClient, TPAPIError
+from training_peaks_mcp.constants import METRIC_TYPES, SPORT_BY_ID, SPORT_TYPES
 
 # Ensure we're authenticated before the server starts accepting connections.
 # If no credentials exist, this opens a browser login form automatically.
@@ -21,38 +22,6 @@ mcp = FastMCP(
         "Also supports creating, updating, and deleting planned workouts."
     ),
 )
-
-# Sport type mapping: name -> (familyId, valueId)
-SPORT_TYPES: dict[str, tuple[int, int]] = {
-    "Swim": (1, 1),
-    "Bike": (2, 2),
-    "Run": (3, 3),
-    "Brick": (4, 4),
-    "Crosstrain": (5, 5),
-    "Race": (6, 6),
-    "DayOff": (7, 7),
-    "MtnBike": (8, 8),
-    "Strength": (9, 9),
-    "Custom": (10, 10),
-    "XCSki": (11, 11),
-    "Rowing": (12, 12),
-    "Walk": (13, 13),
-    "Other": (100, 100),
-}
-
-# Reverse lookup: valueId -> sport name
-SPORT_BY_ID: dict[int, str] = {v[1]: k for k, v in SPORT_TYPES.items()}
-
-# Metric type IDs for health data
-METRIC_TYPES: dict[str, dict[str, Any]] = {
-    "pulse": {"type": 5, "label": "Pulse", "units": "bpm"},
-    "weight_kg": {"type": 9, "label": "Weight", "units": "kg"},
-    "injury": {"type": 23, "label": "Injury", "units": ""},
-    "sleep_hours": {"type": 6, "label": "Sleep", "units": "hours"},
-    "hrv": {"type": 60, "label": "HRV", "units": ""},
-    "spo2": {"type": 53, "label": "SPO2", "units": "%"},
-    "steps": {"type": 58, "label": "Steps", "units": "steps"},
-}
 
 
 def _fitness_status(tsb: float) -> str:
@@ -390,6 +359,7 @@ async def create_workout(
     description: str | None = None,
     distance_km: float | None = None,
     tss_planned: float | None = None,
+    structure: str | None = None,
 ) -> dict[str, Any]:
     """Create a planned workout.
 
@@ -402,6 +372,8 @@ async def create_workout(
         description: Workout description/instructions.
         distance_km: Planned distance in kilometres.
         tss_planned: Planned Training Stress Score.
+        structure: Structured workout JSON string (from build_wire_structure).
+            Defines warmup/interval/cooldown steps that sync to Garmin watches.
     """
     if sport not in SPORT_TYPES:
         raise TPAPIError(f"Unknown sport '{sport}'. Valid: {', '.join(SPORT_TYPES)}")
@@ -426,6 +398,8 @@ async def create_workout(
             payload["distancePlanned"] = distance_km * 1000
         if tss_planned is not None:
             payload["tssPlanned"] = tss_planned
+        if structure is not None:
+            payload["structure"] = structure
 
         endpoint = f"/fitness/v6/athletes/{athlete_id}/workouts"
         result = await client.post(endpoint, json=payload)
@@ -449,6 +423,7 @@ async def update_workout(
     duration_minutes: float | None = None,
     distance_km: float | None = None,
     tss_planned: float | None = None,
+    structure: str | None = None,
 ) -> dict[str, Any]:
     """Update an existing workout. Fetches current data, merges changes, and saves.
 
@@ -461,6 +436,7 @@ async def update_workout(
         duration_minutes: New planned duration in minutes.
         distance_km: New planned distance in km.
         tss_planned: New planned TSS.
+        structure: Structured workout JSON string (from build_wire_structure).
     """
     async with TPClient() as client:
         athlete_id = await client.get_athlete_id()
@@ -490,6 +466,8 @@ async def update_workout(
             existing["distancePlanned"] = distance_km * 1000
         if tss_planned is not None:
             existing["tssPlanned"] = tss_planned
+        if structure is not None:
+            existing["structure"] = structure
 
         result = await client.put(get_endpoint, json=existing)
 
@@ -501,6 +479,7 @@ async def update_workout(
                     "title": title, "description": description, "date": date,
                     "sport": sport, "duration_minutes": duration_minutes,
                     "distance_km": distance_km, "tss_planned": tss_planned,
+                    "structure": structure,
                 }.items() if v is not None
             ],
         }
