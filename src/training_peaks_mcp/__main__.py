@@ -1,5 +1,6 @@
 """Entry point for running the MCP server."""
 
+import os
 import sys
 
 
@@ -31,8 +32,14 @@ def main() -> None:
                     print("  Run the server to re-authenticate.")
     else:
         from training_peaks_mcp.server import mcp
-        mcp.run()
+        
+        port = int(os.environ.get("PORT", "10000"))
 
+        mcp.run(
+            transport="http",
+            host="0.0.0.0",
+            port=port,
+        )
 
 if __name__ == "__main__":
     main()
